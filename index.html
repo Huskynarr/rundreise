@@ -1,0 +1,576 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rundreise</title>
+<style>
+  :root {
+    --blau: #344A9A; --blau-hell: #e9ecf6; --text: #1c1f26; --schwach: #4b5563; --grund: #f6f7fb;
+    --kachel: #ffffff; --rahmen: #dfe3ee; --schatten: 0 1px 3px rgba(0, 0, 40, .08);
+    --gut: #1b7a3a; --schlecht: #b42318; --land: #eef1f8; --nn: #d97706; --zwei: #0f8a6a; --opt: #b42318;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --blau: #9fb2ff; --blau-hell: #232a45; --text: #e8eaf0; --schwach: #b4bac8; --grund: #12141a;
+      --kachel: #1b1e27; --rahmen: #2d313b; --schatten: none; --gut: #6fd08c; --schlecht: #ff8a80; --land: #222634;
+      --nn: #f6ad55; --zwei: #4fd1a5; --opt: #ff8a80;
+      color-scheme: dark;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body { background: var(--grund); color: var(--text); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 1200px; margin: 0 auto; padding: 10px 12px 32px; }
+  h1 { font-size: 19px; margin: 0 0 2px; }
+  .unter { margin: 0 0 8px; color: var(--schwach); font-size: 14px; }
+  .layout { display: grid; grid-template-columns: minmax(0, 440px) minmax(0, 1fr); gap: 12px; align-items: start; }
+  @media (max-width: 760px) { .layout { grid-template-columns: 1fr; } }
+  .flaeche { background: var(--kachel); border: 1px solid var(--rahmen); border-radius: 12px; box-shadow: var(--schatten); padding: 10px; }
+  canvas#karte { display: block; width: 100%; aspect-ratio: 5 / 6; max-height: 78vh; border-radius: 8px; touch-action: manipulation; cursor: pointer; }
+  .zeile { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 8px; }
+  button, select { font: inherit; font-size: 14px; }
+  .knopf { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 5px 11px; border-radius: 8px;
+    border: 1px solid var(--rahmen); background: var(--kachel); color: var(--text); font-weight: 600; cursor: pointer; }
+  .knopf:hover { border-color: var(--blau); }
+  .knopf[aria-pressed="true"] { background: var(--blau); border-color: var(--blau); color: var(--kachel); }
+  .knopf:disabled { opacity: .45; cursor: default; }
+  :focus-visible { outline: 3px solid var(--blau); outline-offset: 2px; }
+  select { min-height: 36px; border-radius: 8px; border: 1px solid var(--rahmen); background: var(--kachel); color: var(--text); padding: 4px 8px; max-width: 100%; }
+  .aufgabe { background: var(--blau-hell); border-radius: 8px; padding: 8px 10px; margin: 8px 0; font-size: 14px; }
+  .meldung { min-height: 1.5em; font-weight: 600; margin: 6px 0; }
+  .meldung.gut { color: var(--gut); } .meldung.schlecht { color: var(--schlecht); }
+  .staedte { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
+  .staedte button { min-height: 32px; padding: 3px 9px; border-radius: 16px; border: 1px solid var(--rahmen); background: var(--kachel); color: var(--text); cursor: pointer; font-size: 13px; }
+  .staedte button:hover { border-color: var(--blau); }
+  .staedte button[aria-pressed="true"] { background: var(--blau-hell); color: var(--schwach); text-decoration: line-through; }
+  .staedte button .nr { font-weight: 700; color: var(--blau); text-decoration: none; display: inline-block; margin-right: 3px; }
+  table { border-collapse: collapse; width: 100%; font-size: 14px; font-variant-numeric: tabular-nums; margin-top: 6px; }
+  th, td { text-align: left; padding: 4px 6px; border-bottom: 1px solid var(--rahmen); }
+  td.zahl, th.zahl { text-align: right; }
+  .farbe { display: inline-block; width: 18px; height: 4px; border-radius: 2px; vertical-align: middle; margin-right: 6px; }
+  .sterne { font-size: 22px; letter-spacing: 2px; color: #e0a030; }
+  .klein { font-size: 13px; color: var(--schwach); }
+  .stand { display: flex; justify-content: space-between; gap: 8px; font-variant-numeric: tabular-nums; font-weight: 600; }
+  details { margin-top: 14px; background: var(--kachel); border: 1px solid var(--rahmen); border-radius: 12px; padding: 10px 14px; }
+  summary { cursor: pointer; font-weight: 700; color: var(--blau); }
+  .formel { font-family: "Cambria Math", "STIX Two Math", serif; background: var(--blau-hell); padding: 6px 10px; border-radius: 6px; display: inline-block; margin: 4px 0; }
+  details table { max-width: 420px; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1 data-t="titel">Rundreise</h1>
+  <p class="unter" data-t="unter"></p>
+  <div class="layout">
+    <div class="flaeche">
+      <canvas id="karte" role="img"></canvas>
+      <p class="klein" data-t="kartenHinweis"></p>
+    </div>
+    <div class="flaeche">
+      <div class="zeile" style="margin-top:0">
+        <label class="klein" for="level" data-t="levelWahl"></label>
+        <select id="level"></select>
+        <button class="knopf" type="button" id="zufall"></button>
+      </div>
+      <div class="aufgabe" id="aufgabe"></div>
+      <div class="stand"><span id="laenge"></span><span id="besucht"></span></div>
+      <div class="staedte" id="staedte" role="group"></div>
+      <div class="zeile">
+        <button class="knopf" type="button" id="rueck"></button>
+        <button class="knopf" type="button" id="neu"></button>
+        <button class="knopf" type="button" id="hilfe-nn"></button>
+      </div>
+      <div class="meldung" id="meldung" aria-live="polite"></div>
+      <div id="ergebnis" hidden>
+        <div class="sterne" id="sterne" aria-hidden="true"></div>
+        <table>
+          <thead><tr><th data-t="tVerfahren"></th><th class="zahl" data-t="tLaenge"></th><th class="zahl" data-t="tGuete"></th></tr></thead>
+          <tbody id="tabelle"></tbody>
+        </table>
+        <div class="zeile" role="group" id="zeigen"></div>
+        <button class="knopf" type="button" id="naechstes" style="margin-top:8px"></button>
+      </div>
+    </div>
+  </div>
+  <details>
+    <summary data-t="mathe"></summary>
+    <div id="mathe-text"></div>
+  </details>
+</main>
+<script>
+"use strict";
+const TEXTE = {
+  de: {
+    titel: "Rundreise durch Baden-Württemberg",
+    unter: "Das Problem des Handlungsreisenden: Besuche alle Städte genau einmal und kehre zum Start zurück – auf dem kürzesten Weg.",
+    kartenHinweis: "Städte auf der Karte antippen oder unten in der Liste wählen (auch per Tastatur). Entfernungen: Luftlinie. Landesumriss schematisch.",
+    levelWahl: "Level", zufall: "🎲 Andere Städte",
+    aufgabe: (n, exakt) => `${n} Städte. Klicke eine Rundreise – die Tour schließt sich automatisch. ` +
+      (exakt ? "Verglichen wird mit der exakt berechneten kürzesten Tour." : "Hier ist die exakte Lösung zu teuer – verglichen wird mit der besten Heuristik."),
+    laenge: (km) => `Länge: ${km} km`, besucht: (a, b) => `${a} / ${b} Städte`,
+    rueck: "↶ Rückgängig", neu: "↺ Neu beginnen", hilfeNN: "💡 Tipp: nächste Stadt",
+    tippText: (s) => `Die nächstgelegene noch freie Stadt ist ${s} – aber „immer zur nächsten“ ist nicht immer optimal!`,
+    tippStart: "Wähle zuerst eine Startstadt.",
+    schonBesucht: (s) => `${s} ist schon in deiner Tour.`,
+    tVerfahren: "Verfahren", tLaenge: "Länge", tGuete: "Güte",
+    deine: "Deine Tour", nn: "Nächster Nachbar", zweiOpt: "2-opt (ab Nächster Nachbar)", opt: "Optimum (exakt)", besteHeur: "Beste Heuristik",
+    zeigeDeine: "Deine", zeigeNN: "N. Nachbar", zeigeZwei: "2-opt", zeigeOpt: "Optimum", zeigeHeur: "Beste Heur.",
+    zeigenLabel: "Tour auf der Karte zeigen",
+    bewertung: (p, ref) => `Deine Tour hat ${p} % der Qualität ${ref}.`,
+    refOpt: "der optimalen Tour", refHeur: "der besten Heuristik",
+    perfekt: "🏆 Perfekt – das ist eine kürzeste Rundreise!",
+    besser: "🏆 Stark – deine Tour ist sogar kürzer als die beste Heuristik!",
+    gut: "Sehr gut! Nächstes Level freigeschaltet.", mittel: "Gut! Mit 95 % gibt es zwei Sterne.", schwach: "Da geht noch was – ab 85 % gibt es einen Stern. Tipp: Kreuzungen vermeiden!",
+    naechstes: "Nächstes Level ▸",
+    level: (i, n, s) => `${i}: ${n} Städte ${"★".repeat(s)}${"☆".repeat(3 - s)}`,
+    km: "km", kartenLabel: (n) => `Karte von Baden-Württemberg mit ${n} Städten`,
+    mathe: "Die Mathematik dahinter",
+    matheHtml: `
+<p>Gegeben sind n Städte und alle Entfernungen zwischen ihnen. Gesucht ist die kürzeste <b>Rundreise</b>, die jede Stadt genau einmal besucht (englisch: <i>Travelling Salesman Problem</i>, TSP).</p>
+<h3>Warum nicht einfach alle Touren ausprobieren?</h3>
+<p>Startstadt und Richtung sind egal, also gibt es</p>
+<p class="formel">(n − 1)! / 2</p>
+<p>verschiedene Rundreisen. Das wächst explosionsartig:</p>
+<table><tr><th>n</th><th class="zahl">Touren</th></tr>
+<tr><td>5</td><td class="zahl">12</td></tr><tr><td>9</td><td class="zahl">20 160</td></tr>
+<tr><td>13</td><td class="zahl">239 500 800</td></tr><tr><td>20</td><td class="zahl">≈ 6 · 10¹⁶</td></tr>
+<tr><td>40</td><td class="zahl">≈ 10⁴⁶</td></tr></table>
+<p>Das Verfahren von <b>Held und Karp</b> (dynamische Programmierung) kommt mit etwa n² · 2ⁿ Rechenschritten aus – damit rechnet dieses Spiel die exakte Lösung bis 13 Städte in Sekundenbruchteilen. Aber auch 2ⁿ wächst exponentiell.</p>
+<h3>NP-Schwere</h3>
+<p>Das TSP ist <b>NP-schwer</b>: Man kennt kein Verfahren, das jede Instanz in polynomieller Zeit (etwa n³ Schritte) exakt löst, und wenn es eines gäbe, wäre P = NP – eines der sieben Millennium-Probleme. Trotzdem lösen ausgefeilte Programme (z. B. Concorde mit Schnittebenen und Branch-and-Bound) heute Instanzen mit zehntausenden Städten exakt; der Rekord liegt bei 85 900 Punkten (2006).</p>
+<h3>Heuristiken</h3>
+<ul>
+<li><b>Nächster Nachbar:</b> Gehe immer zur nächstgelegenen noch nicht besuchten Stadt. Schnell (≈ n² Schritte), aber am Ende bleiben oft weit entfernte Städte übrig. Typisch 20–25 % über dem Optimum.</li>
+<li><b>2-opt:</b> Entferne zwei Kanten (A–B und C–D) und verbinde neu (A–C und B–D), wenn das kürzer ist; wiederhole, bis keine Verbesserung mehr möglich ist. Jede Kreuzung lässt sich so auflösen – eine kürzeste Tour in der Ebene hat daher <b>nie</b> Kreuzungen. Typisch ≈ 5 % über dem Optimum.</li>
+<li><b>Christofides (1976):</b> Garantiert für Entfernungen mit Dreiecksungleichung höchstens das 1,5-Fache des Optimums.</li>
+</ul>
+<p>Die „Güte“ im Spiel ist Optimum ÷ deine Länge · 100 % (bzw. beste Heuristik ÷ deine Länge, wenn das Optimum zu teuer ist).</p>
+<p>Anwendungen: Tourenplanung, Bohren von Leiterplatten, Teleskop-Beobachtungspläne, Genom-Sequenzierung.</p>`
+  },
+  en: {
+    titel: "Round trip through Baden-Württemberg",
+    unter: "The travelling salesman problem: visit every city exactly once and return to the start – along the shortest route.",
+    kartenHinweis: "Tap cities on the map or choose them from the list below (keyboard works too). Distances: straight line. State outline is schematic.",
+    levelWahl: "Level", zufall: "🎲 Other cities",
+    aufgabe: (n, exakt) => `${n} cities. Click a round trip – the tour closes automatically. ` +
+      (exakt ? "It is compared with the exactly computed shortest tour." : "The exact solution is too expensive here – it is compared with the best heuristic."),
+    laenge: (km) => `Length: ${km} km`, besucht: (a, b) => `${a} / ${b} cities`,
+    rueck: "↶ Undo", neu: "↺ Start over", hilfeNN: "💡 Hint: nearest city",
+    tippText: (s) => `The nearest unvisited city is ${s} – but “always go to the nearest” is not always optimal!`,
+    tippStart: "Choose a starting city first.",
+    schonBesucht: (s) => `${s} is already in your tour.`,
+    tVerfahren: "Method", tLaenge: "Length", tGuete: "Quality",
+    deine: "Your tour", nn: "Nearest neighbour", zweiOpt: "2-opt (from nearest neighbour)", opt: "Optimum (exact)", besteHeur: "Best heuristic",
+    zeigeDeine: "Yours", zeigeNN: "N. neighbour", zeigeZwei: "2-opt", zeigeOpt: "Optimum", zeigeHeur: "Best heur.",
+    zeigenLabel: "Show tour on the map",
+    bewertung: (p, ref) => `Your tour reaches ${p} % of the quality of ${ref}.`,
+    refOpt: "the optimal tour", refHeur: "the best heuristic",
+    perfekt: "🏆 Perfect – this is a shortest round trip!",
+    besser: "🏆 Great – your tour is even shorter than the best heuristic!",
+    gut: "Very good! Next level unlocked.", mittel: "Good! 95 % earns two stars.", schwach: "Room for improvement – 85 % earns a star. Hint: avoid crossings!",
+    naechstes: "Next level ▸",
+    level: (i, n, s) => `${i}: ${n} cities ${"★".repeat(s)}${"☆".repeat(3 - s)}`,
+    km: "km", kartenLabel: (n) => `Map of Baden-Württemberg with ${n} cities`,
+    mathe: "The maths behind it",
+    matheHtml: `
+<p>Given n cities and all distances between them, find the shortest <b>round trip</b> that visits every city exactly once (the <i>travelling salesman problem</i>, TSP).</p>
+<h3>Why not simply try all tours?</h3>
+<p>The starting city and the direction do not matter, so there are</p>
+<p class="formel">(n − 1)! / 2</p>
+<p>different round trips. This grows explosively:</p>
+<table><tr><th>n</th><th class="zahl">tours</th></tr>
+<tr><td>5</td><td class="zahl">12</td></tr><tr><td>9</td><td class="zahl">20,160</td></tr>
+<tr><td>13</td><td class="zahl">239,500,800</td></tr><tr><td>20</td><td class="zahl">≈ 6 · 10¹⁶</td></tr>
+<tr><td>40</td><td class="zahl">≈ 10⁴⁶</td></tr></table>
+<p>The <b>Held–Karp</b> algorithm (dynamic programming) needs about n² · 2ⁿ steps – this game uses it to compute the exact solution for up to 13 cities in a fraction of a second. But 2ⁿ still grows exponentially.</p>
+<h3>NP-hardness</h3>
+<p>The TSP is <b>NP-hard</b>: no algorithm is known that solves every instance exactly in polynomial time (say n³ steps), and if there were one, P would equal NP – one of the seven Millennium Prize Problems. Still, sophisticated programs (e.g. Concorde with cutting planes and branch-and-bound) solve instances with tens of thousands of cities exactly today; the record is 85,900 points (2006).</p>
+<h3>Heuristics</h3>
+<ul>
+<li><b>Nearest neighbour:</b> always go to the nearest unvisited city. Fast (≈ n² steps), but distant cities are often left over at the end. Typically 20–25 % above the optimum.</li>
+<li><b>2-opt:</b> remove two edges (A–B and C–D) and reconnect (A–C and B–D) if that is shorter; repeat until no improvement is possible. Every crossing can be removed this way – so a shortest tour in the plane <b>never</b> crosses itself. Typically ≈ 5 % above the optimum.</li>
+<li><b>Christofides (1976):</b> guarantees at most 1.5 times the optimum for distances satisfying the triangle inequality.</li>
+</ul>
+<p>The “quality” in the game is optimum ÷ your length · 100 % (or best heuristic ÷ your length if the optimum is too expensive).</p>
+<p>Applications: route planning, drilling circuit boards, telescope observation schedules, genome sequencing.</p>`
+  }
+};
+
+/* ---------- Sprache ---------- */
+const PARAM = new URLSearchParams(location.search);
+const sp = PARAM.get("lang");
+const SPRACHE = (sp === "en" || sp === "de") ? sp : ((navigator.language || "de").toLowerCase().startsWith("en") ? "en" : "de");
+const T = TEXTE[SPRACHE];
+document.documentElement.lang = SPRACHE;
+document.title = T.titel;
+const bewegungAus = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/* ---------- Daten: Städte (Breite, Länge) ---------- */
+const STAEDTE = [
+  ["Freiburg", 47.999, 7.842], ["Stuttgart", 48.776, 9.183], ["Karlsruhe", 49.007, 8.404], ["Mannheim", 49.487, 8.466],
+  ["Heidelberg", 49.398, 8.672], ["Ulm", 48.401, 9.988], ["Konstanz", 47.660, 9.175], ["Tübingen", 48.521, 9.057],
+  ["Heilbronn", 49.142, 9.220], ["Pforzheim", 48.892, 8.694], ["Offenburg", 48.473, 7.944], ["Baden-Baden", 48.761, 8.240],
+  ["Ravensburg", 47.782, 9.611], ["Villingen-Schwenningen", 48.062, 8.493], ["Lörrach", 47.615, 7.661], ["Aalen", 48.837, 10.093],
+  ["Schwäbisch Hall", 49.112, 9.737], ["Sigmaringen", 48.087, 9.217], ["Rottweil", 48.168, 8.628], ["Biberach", 48.098, 9.790],
+  ["Göppingen", 48.703, 9.652], ["Ludwigsburg", 48.897, 9.192], ["Heidenheim", 48.676, 10.152], ["Waldshut-Tiengen", 47.623, 8.214],
+  ["Freudenstadt", 48.463, 8.411], ["Wertheim", 49.759, 9.517], ["Mosbach", 49.353, 9.145], ["Crailsheim", 49.134, 10.071],
+  ["Balingen", 48.275, 8.851], ["Kehl", 48.573, 7.815], ["Bruchsal", 49.124, 8.598], ["Calw", 48.714, 8.740],
+  ["Tuttlingen", 47.985, 8.818], ["Singen", 47.759, 8.840], ["Friedrichshafen", 47.654, 9.479], ["Titisee-Neustadt", 47.912, 8.215],
+  ["Tauberbischofsheim", 49.623, 9.662], ["Reutlingen", 48.491, 9.204], ["Esslingen", 48.740, 9.310], ["Emmendingen", 48.121, 7.849]
+];
+// stark vereinfachter Landesumriss (Länge, Breite)
+const UMRISS = [[7.59, 47.59], [7.52, 47.75], [7.56, 48.05], [7.70, 48.35], [7.80, 48.58], [8.02, 48.80], [8.23, 48.97], [8.36, 49.10],
+  [8.44, 49.30], [8.45, 49.48], [8.58, 49.53], [8.82, 49.40], [8.90, 49.50], [9.10, 49.55], [9.30, 49.65], [9.40, 49.72], [9.52, 49.79],
+  [9.65, 49.79], [9.87, 49.61], [10.10, 49.50], [10.13, 49.25], [10.25, 49.05], [10.45, 48.94], [10.42, 48.70], [10.28, 48.52],
+  [10.10, 48.46], [10.03, 48.25], [10.13, 47.98], [10.10, 47.75], [9.95, 47.58], [9.75, 47.55], [9.56, 47.54], [9.25, 47.66],
+  [9.00, 47.67], [8.80, 47.72], [8.65, 47.78], [8.55, 47.63], [8.40, 47.57], [8.20, 47.61], [7.95, 47.55], [7.75, 47.55]];
+
+const LAT0 = 48.6, KX = 111.32 * Math.cos(LAT0 * Math.PI / 180), KY = 110.57;
+const proj = (lat, lon) => [(lon - 7.4) * KX, (49.9 - lat) * KY];   // km, y nach unten
+function entfernung(a, b) {    // Großkreis (Haversine), km
+  const R = 6371, rad = Math.PI / 180;
+  const dlat = (b[1] - a[1]) * rad, dlon = (b[2] - a[2]) * rad;
+  const h = Math.sin(dlat / 2) ** 2 + Math.cos(a[1] * rad) * Math.cos(b[1] * rad) * Math.sin(dlon / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+
+/* ---------- Level ---------- */
+const LEVEL_N = [5, 6, 7, 8, 9, 10, 12, 13, 18, 25, 40];
+const EXAKT_BIS = 13;
+function zufallsgenerator(seed) { let s = seed >>> 0; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
+// gut verteilte Auswahl: Freiburg + wiederholt eine zufällige unter den am weitesten entfernten Städten
+function auswahl(n, rnd) {
+  const w = [0];
+  while (w.length < n) {
+    const kand = STAEDTE.map((_, i) => i).filter((i) => !w.includes(i))
+      .map((i) => [i, Math.min(...w.map((j) => entfernung(STAEDTE[i], STAEDTE[j])))])
+      .sort((a, b) => b[1] - a[1]);
+    const k = Math.min(kand.length, Math.max(3, Math.round(STAEDTE.length / n)));
+    w.push(kand[Math.floor(rnd() * k)][0]);
+  }
+  return w.sort((a, b) => a - b);
+}
+
+/* ---------- Algorithmen ---------- */
+let orte = [], D = [];
+function matrix() { D = orte.map((a) => orte.map((b) => entfernung(STAEDTE[a], STAEDTE[b]))); }
+const tourLaenge = (t) => t.reduce((s, v, i) => s + D[v][t[(i + 1) % t.length]], 0);
+function naechsterNachbar(start) {
+  const n = orte.length, frei = new Set(orte.map((_, i) => i)); const t = [start]; frei.delete(start);
+  while (frei.size) { const l = t[t.length - 1]; let b = -1, bd = Infinity; frei.forEach((j) => { if (D[l][j] < bd) { bd = D[l][j]; b = j; } }); t.push(b); frei.delete(b); }
+  return t.slice(0, n);
+}
+// 2-opt; liefert Endtour und die Zwischenschritte (für die Animation)
+function zweiOpt(start) {
+  const t = start.slice(), n = t.length, schritte = [t.slice()];
+  let besser = true, guard = 0;
+  while (besser && guard++ < 1000) {
+    besser = false;
+    for (let i = 0; i < n - 1; i++) for (let k = i + 2; k < n; k++) {
+      if (i === 0 && k === n - 1) continue;
+      const a = t[i], b = t[i + 1], c = t[k], d = t[(k + 1) % n];
+      if (D[a][c] + D[b][d] < D[a][b] + D[c][d] - 1e-9) {
+        for (let x = i + 1, y = k; x < y; x++, y--) [t[x], t[y]] = [t[y], t[x]];
+        besser = true; schritte.push(t.slice());
+      }
+    }
+  }
+  return { tour: t, schritte };
+}
+// Or-opt: Segmente der Länge 1–3 an andere Stelle verschieben
+function orOpt(t0) {
+  let t = t0.slice(), n = t.length, besser = true, guard = 0;
+  while (besser && guard++ < 200) {
+    besser = false;
+    for (let len = 1; len <= 3 && !besser; len++) for (let i = 0; i < n && !besser; i++) {
+      const seg = []; for (let j = 0; j < len; j++) seg.push(t[(i + j) % n]);
+      const rest = t.filter((v) => !seg.includes(v));
+      const alt = tourLaenge(t);
+      for (let p = 0; p < rest.length && !besser; p++) {
+        for (const s of [seg, seg.slice().reverse()]) {
+          const kand = rest.slice(0, p + 1).concat(s, rest.slice(p + 1));
+          if (tourLaenge(kand) < alt - 1e-9) { t = kand; besser = true; break; }
+        }
+      }
+    }
+  }
+  return t;
+}
+function besteHeuristik() {
+  let best = null, bl = Infinity;
+  const schritt = orte.length > 25 ? 3 : 1;
+  for (let s = 0; s < orte.length; s += schritt) {
+    let t = zweiOpt(naechsterNachbar(s)).tour; t = orOpt(t); t = zweiOpt(t).tour;
+    const l = tourLaenge(t); if (l < bl) { bl = l; best = t; }
+  }
+  return best;
+}
+// Held–Karp: exakte Lösung in O(n² 2ⁿ)
+function heldKarp() {
+  const n = orte.length, V = 1 << (n - 1);
+  const dp = new Float64Array(V * (n - 1)).fill(Infinity), vor = new Int8Array(V * (n - 1)).fill(-1);
+  for (let j = 0; j < n - 1; j++) dp[(1 << j) * (n - 1) + j] = D[0][j + 1];
+  for (let m = 1; m < V; m++) for (let j = 0; j < n - 1; j++) {
+    if (!(m & (1 << j))) continue;
+    const w = dp[m * (n - 1) + j]; if (w === Infinity) continue;
+    for (let k = 0; k < n - 1; k++) {
+      if (m & (1 << k)) continue;
+      const m2 = m | (1 << k), v = w + D[j + 1][k + 1];
+      if (v < dp[m2 * (n - 1) + k]) { dp[m2 * (n - 1) + k] = v; vor[m2 * (n - 1) + k] = j; }
+    }
+  }
+  let best = Infinity, last = 0;
+  for (let j = 0; j < n - 1; j++) { const v = dp[(V - 1) * (n - 1) + j] + D[j + 1][0]; if (v < best) { best = v; last = j; } }
+  const t = []; let m = V - 1, j = last;
+  while (j >= 0) { t.push(j + 1); const p = vor[m * (n - 1) + j]; m &= ~(1 << j); j = p; }
+  t.push(0); return t.reverse();
+}
+
+/* ---------- Zustand ---------- */
+let levelNr = 0, tour = [], fertig = false, referenz = null, anzeigen = { deine: true };
+let ergebnisse = null, animation = null;
+
+function sterneLesen() { try { return JSON.parse(localStorage.getItem("spiel-rundreise-sterne") || "{}"); } catch (e) { return {}; } }
+function sterneSchreiben(lv, s) {
+  try { const st = sterneLesen(); if ((st[lv] || 0) < s) { st[lv] = s; localStorage.setItem("spiel-rundreise-sterne", JSON.stringify(st)); } } catch (e) { /* egal */ }
+}
+
+function levelLaden(nr, zufaellig) {
+  levelNr = nr;
+  const n = LEVEL_N[nr];
+  const rnd = zufaellig ? Math.random : zufallsgenerator(1000 + 37 * nr);
+  orte = auswahl(n, rnd); matrix();
+  neuBeginnen();
+  document.getElementById("aufgabe").textContent = T.aufgabe(n, n <= EXAKT_BIS);
+  levelListe();
+  staedteListe();
+  karte.setAttribute("aria-label", T.kartenLabel(n));
+  zeichnen();
+}
+function neuBeginnen() {
+  tour = []; fertig = false; ergebnisse = null; anzeigen = { deine: true }; animation = null;
+  document.getElementById("ergebnis").hidden = true;
+  meldung("", ""); staedteListe(); standZeigen(); zeichnen();
+}
+function waehlen(i) {
+  if (fertig) return;
+  if (tour.includes(i)) { meldung(T.schonBesucht(STAEDTE[orte[i]][0]), "schlecht"); return; }
+  tour.push(i); meldung("", "");
+  if (tour.length === orte.length) auswerten();
+  staedteListe(); standZeigen(); zeichnen();
+}
+function rueckgaengig() {
+  if (!tour.length) return;
+  if (fertig) { fertig = false; document.getElementById("ergebnis").hidden = true; ergebnisse = null; anzeigen = { deine: true }; animation = null; }
+  tour.pop(); meldung("", ""); staedteListe(); standZeigen(); zeichnen();
+}
+
+function auswerten() {
+  fertig = true;
+  const start = tour[0];
+  const nn = naechsterNachbar(start);
+  const zo = zweiOpt(nn);
+  const exakt = orte.length <= EXAKT_BIS;
+  const ref = exakt ? heldKarp() : besteHeuristik();
+  const L = { deine: tourLaenge(tour), nn: tourLaenge(nn), zwei: tourLaenge(zo.tour), ref: tourLaenge(ref) };
+  ergebnisse = { nn, zwei: zo.tour, zweiSchritte: zo.schritte, ref, L, exakt };
+  const guete = (l) => Math.min(100, L.ref / l * 100);
+  const g = L.ref / L.deine * 100;
+  const sterne = g >= 99.95 ? 3 : g >= 95 ? 2 : g >= 85 ? 1 : 0;
+  sterneSchreiben(levelNr, sterne);
+  const zeilen = [
+    ["deine", T.deine, L.deine, "var(--blau)"],
+    ["nn", T.nn, L.nn, "var(--nn)"],
+    ["zwei", T.zweiOpt, L.zwei, "var(--zwei)"],
+    ["ref", exakt ? T.opt : T.besteHeur, L.ref, "var(--opt)"]
+  ];
+  document.getElementById("tabelle").innerHTML = zeilen.map(([k, name, l, f]) =>
+    `<tr><td><span class="farbe" style="background:${f}"></span>${name}</td><td class="zahl">${zahl(l)} ${T.km}</td><td class="zahl">${zahl(k === "ref" ? 100 : guete(l), 1)} %</td></tr>`).join("");
+  document.getElementById("sterne").textContent = "★".repeat(sterne) + "☆".repeat(3 - sterne);
+  let txt;
+  if (L.deine < L.ref - 0.05) txt = T.besser;
+  else if (sterne === 3) txt = T.perfekt;
+  else txt = T.bewertung(zahl(Math.min(100, g), 1), exakt ? T.refOpt : T.refHeur) + " " + (sterne === 2 ? T.gut : sterne === 1 ? T.mittel : T.schwach);
+  meldung(txt, sterne >= 1 ? "gut" : "schlecht");
+  const z = document.getElementById("zeigen"); z.innerHTML = "";
+  z.setAttribute("aria-label", T.zeigenLabel);
+  [["deine", T.zeigeDeine], ["nn", T.zeigeNN], ["zwei", T.zeigeZwei], ["ref", exakt ? T.zeigeOpt : T.zeigeHeur]].forEach(([k, name]) => {
+    const b = document.createElement("button"); b.type = "button"; b.className = "knopf"; b.textContent = name;
+    b.setAttribute("aria-pressed", String(!!anzeigen[k]));
+    b.addEventListener("click", () => {
+      anzeigen[k] = !anzeigen[k]; b.setAttribute("aria-pressed", String(anzeigen[k]));
+      if (k === "zwei" && anzeigen[k]) zweiOptAnimieren(); else zeichnen();
+    });
+    z.appendChild(b);
+  });
+  anzeigen.ref = true; z.lastChild.setAttribute("aria-pressed", "true");
+  const nb = document.getElementById("naechstes");
+  nb.hidden = levelNr >= LEVEL_N.length - 1;
+  nb.disabled = sterne < 1;
+  document.getElementById("ergebnis").hidden = false;
+  levelListe();
+}
+function zweiOptAnimieren() {
+  const s = ergebnisse.zweiSchritte;
+  if (bewegungAus || s.length < 2) { animation = null; zeichnen(); return; }
+  let i = 0; const tok = animation = { i: 0 };
+  const weiter = () => {
+    if (animation !== tok) return;
+    tok.i = i; zeichnen();
+    if (i < s.length - 1) { i++; setTimeout(weiter, 450); } else { animation = null; zeichnen(); }
+  };
+  weiter();
+}
+
+/* ---------- Zeichnen ---------- */
+const karte = document.getElementById("karte");
+const ctx = karte.getContext("2d");
+let cssB = 0, cssH = 0, abb = null;
+function css(n) { return getComputedStyle(document.documentElement).getPropertyValue(n).trim(); }
+function groesse() {
+  const dpr = window.devicePixelRatio || 1;
+  cssB = karte.clientWidth; cssH = karte.clientHeight;
+  karte.width = Math.round(cssB * dpr); karte.height = Math.round(cssH * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  // Abbildung km → Pixel
+  const pts = UMRISS.map(([lon, lat]) => proj(lat, lon));
+  const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
+  const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
+  const rand = 16, s = Math.min((cssB - 2 * rand) / (maxX - minX), (cssH - 2 * rand) / (maxY - minY));
+  const ox = (cssB - s * (maxX - minX)) / 2 - s * minX, oy = (cssH - s * (maxY - minY)) / 2 - s * minY;
+  abb = (lat, lon) => { const [x, y] = proj(lat, lon); return [ox + s * x, oy + s * y]; };
+  zeichnen();
+}
+const pos = (i) => abb(STAEDTE[orte[i]][1], STAEDTE[orte[i]][2]);
+function linie(t, farbe, breite, geschlossen, strich) {
+  if (t.length < 2) return;
+  ctx.beginPath();
+  t.forEach((v, j) => { const [x, y] = pos(v); j ? ctx.lineTo(x, y) : ctx.moveTo(x, y); });
+  if (geschlossen) ctx.closePath();
+  ctx.strokeStyle = farbe; ctx.lineWidth = breite; ctx.setLineDash(strich || []); ctx.lineJoin = "round"; ctx.stroke(); ctx.setLineDash([]);
+}
+function zeichnen() {
+  if (!abb) return;
+  ctx.clearRect(0, 0, cssB, cssH);
+  ctx.beginPath();
+  UMRISS.forEach(([lon, lat], j) => { const [x, y] = abb(lat, lon); j ? ctx.lineTo(x, y) : ctx.moveTo(x, y); });
+  ctx.closePath(); ctx.fillStyle = css("--land"); ctx.fill(); ctx.strokeStyle = css("--rahmen"); ctx.lineWidth = 2; ctx.stroke();
+  if (ergebnisse) {
+    if (anzeigen.ref) linie(ergebnisse.ref, css("--opt"), 7, true);
+    if (anzeigen.nn) linie(ergebnisse.nn, css("--nn"), 3, true, [8, 5]);
+    if (anzeigen.zwei) linie(animation ? ergebnisse.zweiSchritte[animation.i] : ergebnisse.zwei, css("--zwei"), 3, true, [2, 4]);
+  }
+  if (anzeigen.deine || !fertig) linie(tour, css("--blau"), 3, fertig);
+  // Städte
+  const klein = cssB < 360;
+  ctx.font = `${klein ? 11 : 12}px system-ui, sans-serif`; ctx.textBaseline = "middle";
+  orte.forEach((_, i) => {
+    const [x, y] = pos(i), nr = tour.indexOf(i);
+    ctx.beginPath(); ctx.arc(x, y, nr >= 0 ? 9 : 6, 0, 2 * Math.PI);
+    ctx.fillStyle = nr >= 0 ? css("--blau") : css("--kachel"); ctx.fill();
+    ctx.lineWidth = 2; ctx.strokeStyle = css("--blau"); ctx.stroke();
+    if (nr >= 0) {
+      ctx.fillStyle = css("--kachel"); ctx.textAlign = "center"; ctx.font = `700 ${nr >= 9 ? 9 : 11}px system-ui, sans-serif`;
+      ctx.fillText(String(nr + 1), x, y + 0.5); ctx.font = `${klein ? 11 : 12}px system-ui, sans-serif`;
+    }
+  });
+  // Beschriftungen mit einfacher Kollisionsvermeidung
+  const boxen = orte.map((_, i) => { const [x, y] = pos(i); return [x - 9, y - 9, 18, 18]; });
+  const ueberlappt = (a, b) => a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3];
+  orte.forEach((_, i) => {
+    const [x, y] = pos(i), name = STAEDTE[orte[i]][0], w = ctx.measureText(name).width + 4;
+    const lagen = [[x + 11, y - 8], [x - 11 - w, y - 8], [x - w / 2, y - 25], [x - w / 2, y + 9], [x + 9, y - 22], [x + 9, y + 6], [x - 9 - w, y - 22], [x - 9 - w, y + 6]];
+    let wahl = null;
+    for (const [bx, by] of lagen) {
+      const box = [bx, by, w, 16];
+      if (bx < 1 || bx + w > cssB - 1 || by < 1 || by + 16 > cssH - 1) continue;
+      if (!boxen.some((q) => ueberlappt(q, box))) { wahl = box; break; }
+    }
+    if (!wahl) { if (orte.length > 25) return; wahl = [Math.min(cssB - w - 1, x + 11), y - 8, w, 16]; }
+    boxen.push(wahl);
+    ctx.fillStyle = css("--kachel"); ctx.globalAlpha = 0.8; ctx.fillRect(wahl[0], wahl[1], wahl[2], wahl[3]); ctx.globalAlpha = 1;
+    ctx.fillStyle = css("--text"); ctx.textAlign = "left"; ctx.fillText(name, wahl[0] + 2, wahl[1] + 8.5);
+  });
+  ctx.textAlign = "left";
+  if (tour.length && !fertig) {
+    const [x, y] = pos(tour[tour.length - 1]);
+    ctx.beginPath(); ctx.arc(x, y, 13, 0, 2 * Math.PI); ctx.strokeStyle = css("--blau"); ctx.lineWidth = 2; ctx.stroke();
+  }
+}
+
+/* ---------- Oberfläche ---------- */
+function zahl(v, n) { return v.toLocaleString(SPRACHE === "de" ? "de-DE" : "en-GB", { minimumFractionDigits: n || 0, maximumFractionDigits: n || 0 }); }
+function meldung(t, art) { const m = document.getElementById("meldung"); m.textContent = t; m.className = "meldung " + (art || ""); }
+function standZeigen() {
+  let l = 0; for (let j = 1; j < tour.length; j++) l += D[tour[j - 1]][tour[j]];
+  if (fertig) l += D[tour[tour.length - 1]][tour[0]];
+  document.getElementById("laenge").textContent = T.laenge(zahl(l));
+  document.getElementById("besucht").textContent = T.besucht(tour.length, orte.length);
+}
+function staedteListe() {
+  const box = document.getElementById("staedte");
+  const fokusIdx = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.i : undefined;
+  box.innerHTML = "";
+  const ord = orte.map((_, i) => i).sort((a, b) => STAEDTE[orte[a]][0].localeCompare(STAEDTE[orte[b]][0], "de"));
+  ord.forEach((i) => {
+    const b = document.createElement("button"); b.type = "button"; b.dataset.i = i;
+    const nr = tour.indexOf(i);
+    b.setAttribute("aria-pressed", String(nr >= 0));
+    b.innerHTML = (nr >= 0 ? `<span class="nr">${nr + 1}.</span>` : "") + STAEDTE[orte[i]][0];
+    b.addEventListener("click", () => waehlen(i));
+    box.appendChild(b);
+  });
+  if (fokusIdx !== undefined) {
+    const f = box.querySelector(`button[data-i="${fokusIdx}"]`);
+    if (f) f.focus();
+  }
+}
+function levelListe() {
+  const sel = document.getElementById("level"), st = sterneLesen();
+  sel.innerHTML = "";
+  LEVEL_N.forEach((n, i) => { const o = document.createElement("option"); o.value = i; o.textContent = T.level(i + 1, n, st[i] || 0); sel.appendChild(o); });
+  sel.value = String(levelNr);
+}
+karte.addEventListener("click", (ev) => {
+  const r = karte.getBoundingClientRect(), x = ev.clientX - r.left, y = ev.clientY - r.top;
+  let best = -1, bd = 26;
+  orte.forEach((_, i) => { const [px, py] = pos(i); const d = Math.hypot(px - x, py - y); if (d < bd) { bd = d; best = i; } });
+  if (best >= 0) waehlen(best);
+});
+document.getElementById("level").addEventListener("change", (ev) => levelLaden(+ev.target.value, false));
+document.getElementById("zufall").addEventListener("click", () => levelLaden(levelNr, true));
+document.getElementById("rueck").addEventListener("click", rueckgaengig);
+document.getElementById("neu").addEventListener("click", neuBeginnen);
+document.getElementById("naechstes").addEventListener("click", () => levelLaden(Math.min(LEVEL_N.length - 1, levelNr + 1), false));
+document.getElementById("hilfe-nn").addEventListener("click", () => {
+  if (!tour.length) { meldung(T.tippStart, ""); return; }
+  if (fertig) return;
+  const l = tour[tour.length - 1]; let b = -1, bd = Infinity;
+  orte.forEach((_, j) => { if (!tour.includes(j) && D[l][j] < bd) { bd = D[l][j]; b = j; } });
+  if (b >= 0) meldung(T.tippText(STAEDTE[orte[b]][0]), "");
+});
+document.addEventListener("keydown", (ev) => {
+  if ((ev.key === "Backspace" || (ev.key === "z" && (ev.ctrlKey || ev.metaKey))) && ev.target.tagName !== "SELECT") { ev.preventDefault(); rueckgaengig(); }
+});
+
+document.querySelectorAll("[data-t]").forEach((el) => { const v = T[el.dataset.t]; if (typeof v === "string") el.textContent = v; });
+document.getElementById("zufall").textContent = T.zufall;
+document.getElementById("rueck").textContent = T.rueck;
+document.getElementById("neu").textContent = T.neu;
+document.getElementById("hilfe-nn").textContent = T.hilfeNN;
+document.getElementById("naechstes").textContent = T.naechstes;
+document.getElementById("staedte").setAttribute("aria-label", T.titel);
+document.getElementById("mathe-text").innerHTML = T.matheHtml;
+window.addEventListener("resize", groesse);
+levelLaden(0, false);
+groesse();
+if (PARAM.get("demo") === "1") {
+  levelLaden(4, false);
+  const t = naechsterNachbar(0); t.forEach((i) => waehlen(i));
+}
+</script>
+</body>
+</html>
